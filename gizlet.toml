@@ -1,0 +1,23 @@
+id = "io.gizlet.runtime-box64"
+name = "Box64 Runtime"
+version = "0.4.4.0"
+kind = "runtime"
+description = "Shared Box64 0.4.4 x86_64-to-ARM64 userspace translator runtime for Gizlet OS, wrapping Runtime 1 Mesa EGL/GLES, SDL2, ALSA, and glibc."
+color = "#2D6A4F"
+license = "MIT"
+runtime = 1
+
+[names]
+zh-CN = "Box64 运行时"
+
+[descriptions]
+zh-CN = "适用于 Gizlet OS 的共享 Box64 0.4.4 x86_64 转译运行时，复用 Runtime 1 的 Mesa EGL/GLES、SDL2、ALSA 与 glibc。"
+
+[links]
+website = "https://github.com/gizlet/runtime-box64"
+
+[[packages]]
+target = "aarch64-unknown-linux-gnu"
+tier = "lite"
+rootfs = "runtime.sqfs"
+mount_names = ["box64.squashfs"]

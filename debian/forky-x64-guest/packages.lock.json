@@ -1,0 +1,31 @@
+{
+ "architecture": "amd64",
+ "packages": [
+  {
+   "name": "gcc-16-base",
+   "path": "pool/main/g/gcc-16/gcc-16-base_16.2.0-5_amd64.deb",
+   "sha256": "9455cc2c5f94d980f9b0fd4a0c45c9ae65159bb02d06d30a1436cc9a44ca920a",
+   "size": 39904,
+   "standalone": true,
+   "version": "16.2.0-5"
+  },
+  {
+   "name": "libgcc-s1",
+   "path": "pool/main/g/gcc-16/libgcc-s1_16.2.0-5_amd64.deb",
+   "sha256": "0d20350ed0684d35411ff8d921952b2ca561b6e99a2e8bae0fc303ed6edd3839",
+   "size": 74100,
+   "standalone": true,
+   "version": "16.2.0-5"
+  },
+  {
+   "name": "libstdc++6",
+   "path": "pool/main/g/gcc-16/libstdc++6_16.2.0-5_amd64.deb",
+   "sha256": "5df23243121f18a1ee994c35667696b003975c6ed3e49bd960681e4a82d15281",
+   "size": 823540,
+   "standalone": true,
+   "version": "16.2.0-5"
+  }
+ ],
+ "snapshot": "20261208T000000Z",
+ "suite": "forky"
+}

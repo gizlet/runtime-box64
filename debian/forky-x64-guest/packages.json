@@ -1,0 +1,14 @@
+{
+ "snapshot": "20261208T000000Z",
+ "suite": "forky",
+ "architecture": "amd64",
+ "required": false,
+ "packages": [],
+ "standalone": [
+  "gcc-16-base",
+  "libgcc-s1",
+  "libstdc++6"
+ ],
+ "prefer": {},
+ "exclude": []
+}

@@ -1,0 +1,25 @@
+# Gizlet OS default Box64 configuration tuned for RK3326 / Mali-G31 Panfrost.
+#
+# These [*] defaults are loaded automatically from <runtime>/etc/box64.box64rc
+# while respecting explicit BOX64_* environment overrides from launch scripts.
+# Per-application profiles below (from upstream box64.box64rc) and ~/.box64rc
+# override these defaults when a specific title requires stricter settings.
+
+[*]
+# Prefer native Runtime 1 Mesa EGL/GLESv2 wrapping on Mali Panfrost; disable
+# forced X11 GLX (launch scripts using XWayland can override BOX64_X11GLX=1).
+BOX64_WRAP_EGL=1
+BOX64_X11GLX=0
+
+# RK3326 (1 GiB RAM, Cortex-A35) DynaRec and DynaCache memory/storage tuning.
+BOX64_DYNAREC=1
+BOX64_DYNAREC_BIGBLOCK=2
+BOX64_DYNAREC_STRONGMEM=0
+BOX64_DYNAREC_SAFEFLAGS=1
+BOX64_DYNAREC_FASTNAN=1
+BOX64_DYNAREC_FASTROUND=1
+BOX64_DYNAREC_WEAKBARRIER=1
+BOX64_DYNAREC_PURGE=1
+BOX64_DYNACACHE=1
+BOX64_DYNACACHE_COMPRESS=1
+BOX64_DYNACACHE_LIMIT=64
