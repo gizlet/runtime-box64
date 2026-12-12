@@ -56,8 +56,14 @@ for req in \
     etc/box64.box64rc \
     usr/share/doc/box64/copyright \
     usr/share/doc/gcc-16-x86_64/copyright \
+    usr/share/doc/gcc-runtime-gpl3/copyright \
+    usr/share/doc/libpng12/copyright \
+    usr/share/doc/libunwind/copyright \
+    usr/share/doc/mbedtls/copyright \
+    usr/share/doc/openssl-1.0/copyright \
+    usr/share/doc/openssl-1.1/copyright \
     usr/share/doc/runtime-box64/copyright; do
-    [ -e "$rootfs/$req" ] || { echo "FAIL: missing $req in runtime.sqfs" >&2; exit 1; }
+    [ -s "$rootfs/$req" ] || { echo "FAIL: missing or empty $req in runtime.sqfs" >&2; exit 1; }
 done
 [ ! -e "$rootfs/lib/box64-x86_64-linux-gnu/libstdc++.so.5" ] || {
     echo "FAIL: unpinned prebuilt libstdc++.so.5 must not be shipped" >&2

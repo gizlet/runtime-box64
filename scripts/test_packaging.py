@@ -33,18 +33,34 @@ class PackagingTests(unittest.TestCase):
             self.assertNotIn("license", manifest)
             self.assertNotIn("links", manifest)
 
-    def test_pack_creates_valid_schema3_gzl_without_entry(self) -> None:
+    def test_pack_creates_valid_schema3_gzl_with_guest_licenses(self) -> None:
+        required_licenses = (
+            "box64-MIT.txt",
+            "gcc-runtime-GPL-3.0-with-GCC-exception-3.1.txt",
+            "libpng12-libpng.txt",
+            "libunwind-MIT.txt",
+            "mbedtls-Apache-2.0.txt",
+            "openssl-1.0-OpenSSL-SSLeay.txt",
+            "openssl-1.1-OpenSSL.txt",
+        )
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             stage = root / "stage"
             dist = root / "dist"
-            stage.mkdir()
+            (stage / "licenses").mkdir(parents=True)
             subprocess.run(
                 [sys.executable, str(PROJECT / "scripts/manifest.py"), str(PROJECT / "gizlet.toml"), str(stage / "manifest.json")],
                 check=True,
             )
             (stage / "runtime.sqfs").write_bytes(b"hsqs" + b"\x00" * 64)
-            (stage / "LICENSE").write_text("MIT\n", encoding="utf-8")
+            (stage / "LICENSE").write_text((PROJECT / "LICENSE").read_text(encoding="utf-8"), encoding="utf-8")
+            (stage / "licenses/runtime-box64-MIT.txt").write_text(
+                (PROJECT / "LICENSE").read_text(encoding="utf-8"), encoding="utf-8"
+            )
+            for name in required_licenses:
+                src = PROJECT / "licenses" / name
+                self.assertTrue(src.is_file() and src.stat().st_size > 0, f"missing repo license {src}")
+                (stage / "licenses" / name).write_bytes(src.read_bytes())
             subprocess.run(
                 [sys.executable, str(PROJECT / "scripts/pack.py"), str(stage), str(dist)],
                 check=True,
@@ -56,6 +72,11 @@ class PackagingTests(unittest.TestCase):
                 self.assertIn("manifest.json", names)
                 self.assertIn("runtime.sqfs", names)
                 self.assertIn("CHECKSUMS", names)
+                self.assertIn("licenses/runtime-box64-MIT.txt", names)
+                for name in required_licenses:
+                    member = f"licenses/{name}"
+                    self.assertIn(member, names)
+                    self.assertGreater(len(archive.read(member)), 0)
                 manifest = json.loads(archive.read("manifest.json"))
                 self.assertEqual(manifest["schema"], 3)
                 self.assertNotIn("entry", manifest)

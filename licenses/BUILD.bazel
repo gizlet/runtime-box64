@@ -1,0 +1,12 @@
+exports_files(
+    [
+        "box64-MIT.txt",
+        "gcc-runtime-GPL-3.0-with-GCC-exception-3.1.txt",
+        "libpng12-libpng.txt",
+        "libunwind-MIT.txt",
+        "mbedtls-Apache-2.0.txt",
+        "openssl-1.0-OpenSSL-SSLeay.txt",
+        "openssl-1.1-OpenSSL.txt",
+    ],
+    visibility = ["//visibility:public"],
+)

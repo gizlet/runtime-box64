@@ -58,6 +58,12 @@ engine_runtime_sqfs(
     debs = "@forky_x64_guest//:standalone_debs",
     notices = {
         "//:LICENSE": "runtime-box64",
+        "//licenses:gcc-runtime-GPL-3.0-with-GCC-exception-3.1.txt": "gcc-runtime-gpl3",
+        "//licenses:libpng12-libpng.txt": "libpng12",
+        "//licenses:libunwind-MIT.txt": "libunwind",
+        "//licenses:mbedtls-Apache-2.0.txt": "mbedtls",
+        "//licenses:openssl-1.0-OpenSSL-SSLeay.txt": "openssl-1.0",
+        "//licenses:openssl-1.1-OpenSSL.txt": "openssl-1.1",
     },
     out = "runtime.sqfs",
     payload = ":box64",

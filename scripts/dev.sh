@@ -45,6 +45,10 @@ case ${1:-} in
         install -m 0644 bazel-bin/engine/runtime.sqfs "$staging/runtime.sqfs"
         install -m 0644 LICENSE "$staging/LICENSE"
         install -m 0644 LICENSE "$staging/licenses/runtime-box64-MIT.txt"
+        for lic in "$project"/licenses/*.txt; do
+            [ -f "$lic" ] || continue
+            install -m 0644 "$lic" "$staging/licenses/$(basename "$lic")"
+        done
         "$python" scripts/manifest.py gizlet.toml "$staging/manifest.json"
         version=$("$python" -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$staging/manifest.json")
         "$python" scripts/notice.py "$project" "$version" "$staging/NOTICE.md"
@@ -66,10 +70,12 @@ case ${1:-} in
             echo "Packaged runtime.sqfs differs from bazel-bin/engine/runtime.sqfs" >&2
             exit 1
         }
-        "$python" - "$work/pkg/manifest.json" "$project/gizlet.toml" <<'PY'
+        "$python" - "$work/pkg/manifest.json" "$project/gizlet.toml" "$work/pkg" <<'PY'
 import json, sys, tomllib
+from pathlib import Path
 m = json.loads(open(sys.argv[1]).read())
 t = tomllib.loads(open(sys.argv[2]).read())
+pkg_root = Path(sys.argv[3])
 pkg = t["packages"][0]
 assert m["schema"] == 3, m
 assert m["kind"] == "runtime", m
@@ -82,6 +88,21 @@ assert m["tier"] == pkg["tier"], m
 assert m["rootfs"] == pkg["rootfs"] == "runtime.sqfs", m
 assert m["mount_names"] == pkg["mount_names"] == ["box64.squashfs"], m
 assert "entry" not in m, m
+required_licenses = (
+    "LICENSE",
+    "NOTICE.md",
+    "licenses/runtime-box64-MIT.txt",
+    "licenses/box64-MIT.txt",
+    "licenses/gcc-runtime-GPL-3.0-with-GCC-exception-3.1.txt",
+    "licenses/libpng12-libpng.txt",
+    "licenses/libunwind-MIT.txt",
+    "licenses/mbedtls-Apache-2.0.txt",
+    "licenses/openssl-1.0-OpenSSL-SSLeay.txt",
+    "licenses/openssl-1.1-OpenSSL.txt",
+)
+for rel in required_licenses:
+    p = pkg_root / rel
+    assert p.is_file() and p.stat().st_size > 0, f"missing or empty {rel} in .gzl"
 PY
         bazel test --jobs="$bazel_jobs" --test_output=errors //engine:box64_smoke_test
         echo "Smoke verification passed for $gzl"
