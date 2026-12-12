@@ -1,0 +1,262 @@
+--- a/src/core.c
++++ b/src/core.c
+@@ -482,6 +482,88 @@
+ #endif
+ }
+ 
++static char gizlet_runtime_prefix[PATH_MAX] = { 0 };
++
++const char* box64_runtime_prefix(void)
++{
++    return gizlet_runtime_prefix[0] ? gizlet_runtime_prefix : NULL;
++}
++
++static void init_runtime_prefix(const char* argv0)
++{
++    char resolved[PATH_MAX];
++    int found = 0;
++
++    if (argv0 && argv0[0]) {
++        if (strchr(argv0, '/')) {
++            if (realpath(argv0, resolved))
++                found = 1;
++        } else {
++            const char* path_env = getenv("PATH");
++            if (path_env) {
++                const char* p = path_env;
++                while (*p) {
++                    const char* sep = strchr(p, ':');
++                    size_t dir_len = sep ? (size_t)(sep - p) : strlen(p);
++                    char cand[PATH_MAX];
++                    int n;
++                    if (dir_len == 0)
++                        n = snprintf(cand, sizeof(cand), "./%s", argv0);
++                    else
++                        n = snprintf(cand, sizeof(cand), "%.*s/%s", (int)dir_len, p, argv0);
++                    if (n > 0 && (size_t)n < sizeof(cand) && FileExist(cand, IS_FILE) && access(cand, X_OK) == 0 && realpath(cand, resolved)) {
++                        found = 1;
++                        break;
++                    }
++                    if (!sep) break;
++                    p = sep + 1;
++                }
++            }
++        }
++    }
++
++    if (!found) {
++        char self_exe[PATH_MAX];
++        ssize_t len = readlink("/proc/self/exe", self_exe, sizeof(self_exe) - 1);
++        if (len > 0) {
++            self_exe[len] = '\0';
++            const char* base = strrchr(self_exe, '/');
++            base = base ? base + 1 : self_exe;
++            if (strncmp(base, "ld-linux-", 9) != 0 && realpath(self_exe, resolved))
++                found = 1;
++        }
++    }
++
++    if (!found)
++        return;
++
++    char* slash = strrchr(resolved, '/');
++    if (!slash || slash == resolved) {
++        gizlet_runtime_prefix[0] = '\0';
++        return;
++    }
++    *slash = '\0';
++
++    char* parent = strrchr(resolved, '/');
++    if (parent && strcmp(parent, "/bin") == 0) {
++        if (parent == resolved) {
++            gizlet_runtime_prefix[0] = '\0';
++            return;
++        }
++        *parent = '\0';
++        parent = strrchr(resolved, '/');
++        if (parent && strcmp(parent, "/usr") == 0) {
++            if (parent == resolved) {
++                gizlet_runtime_prefix[0] = '\0';
++                return;
++            }
++            *parent = '\0';
++        }
++    }
++
++    snprintf(gizlet_runtime_prefix, sizeof(gizlet_runtime_prefix), "%s", resolved);
++}
++
+ EXPORTDYN
+ void LoadLDPath(box64context_t *context)
+ {
+@@ -514,6 +596,15 @@
+             AddPath("/data/data/com.termux/files/usr/lib/box64-i386-linux-gnu", &context->box64_ld_lib, 1);
+         #endif
+     } else {
++        {
++            const char* prefix = box64_runtime_prefix();
++            if(prefix) {
++                char rel_lib[PATH_MAX];
++                int n = snprintf(rel_lib, sizeof(rel_lib), "%s/lib/box64-x86_64-linux-gnu", prefix);
++                if(n > 0 && (size_t)n < sizeof(rel_lib) && FileExist(rel_lib, 0))
++                    AddPath(rel_lib, &context->box64_ld_lib, 1);
++            }
++        }
+         if(FileExist("/lib/x86_64-linux-gnu", 0))
+             AddPath("/lib/x86_64-linux-gnu", &context->box64_ld_lib, 1);
+         if(FileExist("/usr/lib/x86_64-linux-gnu", 0))
+@@ -850,6 +941,7 @@
+     if(!box64_pagesize)
+         box64_pagesize = 4096;
+ 
++    init_runtime_prefix(argc > 0 ? argv[0] : NULL);
+     LoadEnvVariables();
+     InitializeEnvFiles();
+ 
+--- a/src/tools/env.c
++++ b/src/tools/env.c
+@@ -7,6 +7,7 @@
+ #include <inttypes.h>
+ #include <strings.h>
+ #include <sys/types.h>
++#include <limits.h>
+ #include <unistd.h>
+ #include <sys/stat.h>
+ 
+@@ -396,7 +397,10 @@
+     }
+ }
+ 
++extern const char* box64_runtime_prefix(void);
++
+ static void internalApplyEnvFileEntry(const char* entryname, const box64env_t* env);
++static void internalApplyEnvFileDefaults(box64env_t* env);
+ 
+ #ifdef ANDROID
+ static int shm_open(const char *name, int oflag, mode_t mode) {
+@@ -407,7 +411,7 @@
+ }
+ #endif
+ 
+-static void initializeEnvFile(const char* filename, int priority)
++static void initializeEnvFile(const char* filename, int priority, int defaults_only)
+ {
+     if (box64env.noenvfiles) return;
+ 
+@@ -451,7 +455,10 @@
+             // new entry, push the previous one
+             if (current_name) {
+                 if (current_is_shared) {
+-                    internalApplyEnvFileEntry("*", &current_env);
++                    if (defaults_only)
++                        internalApplyEnvFileDefaults(&current_env);
++                    else
++                        internalApplyEnvFileEntry("*", &current_env);
+                 } else {
+                     pushNewEntry(current_name, &current_env, current_is_wildcard);
+                 }
+@@ -555,7 +562,10 @@
+     // push the last entry
+     if (current_name) {
+         if (current_is_shared) {
+-            internalApplyEnvFileEntry("*", &current_env);
++            if (defaults_only)
++                internalApplyEnvFileDefaults(&current_env);
++            else
++                internalApplyEnvFileEntry("*", &current_env);
+         } else {
+             pushNewEntry(current_name, &current_env, current_is_wildcard);
+         }
+@@ -569,19 +579,28 @@
+ {
+     int priority = 0;
+ #ifndef _WIN32 // FIXME: this needs some consideration on Windows, so for now, only do it on Linux
++    const char* prefix = box64_runtime_prefix();
++    char rel_rc[PATH_MAX];
++    int has_rel_rc = 0;
++    if (prefix) {
++        int n = snprintf(rel_rc, sizeof(rel_rc), "%s/etc/box64.box64rc", prefix);
++        has_rel_rc = (n > 0 && (size_t)n < sizeof(rel_rc) && FileExist(rel_rc, IS_FILE));
++    }
+     if (BOX64ENV(envfile) && FileExist(BOX64ENV(envfile), IS_FILE))
+-        initializeEnvFile(BOX64ENV(envfile), priority++);
++        initializeEnvFile(BOX64ENV(envfile), priority++, 0);
+ #ifndef TERMUX
+     else if (FileExist("/etc/box64.box64rc", IS_FILE))
+-        initializeEnvFile("/etc/box64.box64rc", priority++);
++        initializeEnvFile("/etc/box64.box64rc", priority++, 0);
++    else if (has_rel_rc)
++        initializeEnvFile(rel_rc, priority++, 1);
+     else if (FileExist("/data/data/com.termux/files/usr/glibc/etc/box64.box64rc", IS_FILE))
+-        initializeEnvFile("/data/data/com.termux/files/usr/glibc/etc/box64.box64rc", priority++);
++        initializeEnvFile("/data/data/com.termux/files/usr/glibc/etc/box64.box64rc", priority++, 0);
+ #else
+     else if (FileExist("/data/data/com.termux/files/usr/etc/box64.box64rc", IS_FILE))
+-        initializeEnvFile("/data/data/com.termux/files/usr/etc/box64.box64rc", priority++);
++        initializeEnvFile("/data/data/com.termux/files/usr/etc/box64.box64rc", priority++, 0);
+ #endif
+     else
+-        initializeEnvFile(NULL, priority++); // load default rcfile
++        initializeEnvFile(NULL, priority++, 0); // load default rcfile
+ #endif
+ 
+     char* p = GetEnv(HOME);
+@@ -590,12 +609,57 @@
+         strncpy(tmp, p, 4095);
+         strncat(tmp, PATHSEP ".box64rc", 4095);
+         if (FileExist(tmp, IS_FILE)) {
+-            initializeEnvFile(tmp, priority++);
++            initializeEnvFile(tmp, priority++, 0);
+         }
+     }
+ 
+     // in case there is a shared entry [*]
+     applyCustomRules();
++}
++
++static void internalApplyEnvFileDefaults(box64env_t* env)
++{
++#define INTEGER(NAME, name, default, min, max, wine, dynacache)            \
++    if (env->is_##name##_overridden && !box64env.is_##name##_overridden) { \
++        box64env.name = env->name;                                         \
++        box64env.is_##name##_overridden = 1;                               \
++        box64env.is_any_overridden = 1;                                    \
++    }
++#define INTEGER64(NAME, name, default, wine, dynacache)                    \
++    if (env->is_##name##_overridden && !box64env.is_##name##_overridden) { \
++        box64env.name = env->name;                                         \
++        box64env.is_##name##_overridden = 1;                               \
++        box64env.is_any_overridden = 1;                                    \
++    }
++#define BOOLEAN(NAME, name, default, wine, dynacache)                      \
++    if (env->is_##name##_overridden && !box64env.is_##name##_overridden) { \
++        box64env.name = env->name;                                         \
++        box64env.is_##name##_overridden = 1;                               \
++        box64env.is_any_overridden = 1;                                    \
++    }
++#define ADDRESS(NAME, name, wine, dynacache)                               \
++    if (env->is_##name##_overridden && !box64env.is_##name##_overridden) { \
++        box64env.name = env->name;                                         \
++        box64env.is_##name##_overridden = 1;                               \
++        box64env.is_any_overridden = 1;                                    \
++    }
++#define STRING(NAME, name, wine, dynacache)                                \
++    if (env->is_##name##_overridden) {                                     \
++        if (!box64env.is_##name##_overridden) {                            \
++            box64env.name = env->name;                                     \
++            box64env.is_##name##_overridden = 1;                           \
++            box64env.is_any_overridden = 1;                                \
++        } else if (env->name) {                                            \
++            box_free(env->name);                                           \
++        }                                                                  \
++        env->name = NULL;                                                  \
++    }
++    ENVSUPER()
++#undef INTEGER
++#undef INTEGER64
++#undef BOOLEAN
++#undef ADDRESS
++#undef STRING
+ }
+ 
+ static void internalApplyEnvFileEntry(const char* entryname, const box64env_t* env)

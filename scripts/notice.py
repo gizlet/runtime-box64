@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Writes NOTICE.md for io.gizlet.runtime-box64 from gizlet.toml, engine/upstream.bzl, and Debian locks."""
+
+import json
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+
+def parse_upstream(path: Path) -> dict[str, str]:
+    text = path.read_text(encoding="utf-8")
+    out: dict[str, str] = {}
+    for key in (
+        "BOX64_VERSION",
+        "BOX64_ARCHIVE",
+        "BOX64_SHA256",
+        "SDL2_VERSION",
+        "SDL2_ARCHIVE",
+        "SDL2_SHA256",
+    ):
+        match = re.search(rf'^{key}\s*=\s*"([^"]+)"', text, re.M)
+        if not match:
+            raise ValueError(f"{path}: missing {key}")
+        out[key] = match.group(1)
+    out["BOX64_URL"] = f"https://github.com/ptitSeb/box64/archive/refs/tags/v{out['BOX64_VERSION']}.tar.gz"
+    out["SDL2_URL"] = f"https://github.com/libsdl-org/SDL/releases/download/release-{out['SDL2_VERSION']}/{out['SDL2_ARCHIVE']}"
+    return out
+
+
+def main() -> None:
+    if len(sys.argv) != 4:
+        sys.exit(f"usage: {sys.argv[0]} PROJECT_DIR VERSION OUTPUT_MD")
+
+    project = Path(sys.argv[1]).resolve()
+    version = sys.argv[2]
+    output = Path(sys.argv[3])
+
+    spec = tomllib.loads((project / "gizlet.toml").read_text(encoding="utf-8"))
+    up = parse_upstream(project / "engine/upstream.bzl")
+    build_lock = json.loads((project / "debian/forky-build/packages.lock.json").read_text(encoding="utf-8"))
+    rt1_lock = json.loads((project / "debian/runtime1/packages.lock.json").read_text(encoding="utf-8"))
+
+    pkg = spec["packages"][0]
+    mount_names = ", ".join(f"`{name}`" for name in pkg.get("mount_names", []))
+    release = f"https://github.com/gizlet/runtime-box64/releases/tag/v{version}"
+
+    abi_pkgs = [
+        p for p in build_lock["packages"]
+        if p["name"] in (
+            "libc6-dev",
+            "libasound2-dev",
+            "libdrm-dev",
+            "libegl-dev",
+            "libgles-dev",
+            "libudev-dev",
+            "libwayland-dev",
+            "zlib1g-dev",
+        )
+    ]
+
+    lines = [
+        f"# {spec['name']} ({spec['id']}) {version}: notices",
+        "",
+        f"This package provides the Gizlet Schema 3 engine runtime `{spec['id']}`",
+        f"(mount aliases: {mount_names}), compiled for `aarch64-unknown-linux-gnu` inside",
+        f"Debian `{build_lock['suite']}` snapshot `{build_lock['snapshot']}`",
+        f"(`https://snapshot.debian.org/archive/debian/{build_lock['snapshot']}/`).",
+        "",
+        "## Runtime 1 alignment & excluded ARM64 libraries",
+        "",
+        "`runtime.sqfs` ships the ARM64 `bin/box64` binary, compatibility symlinks,",
+        "default `etc/box64.box64rc` (tuned for RK3326 / Mali Panfrost), upstream x86_64",
+        "guest libraries under `lib/box64-x86_64-linux-gnu/`, and copyright notices.",
+        "It excludes all ARM64 system libraries — `libc6`, `ld-linux-aarch64.so.1`,",
+        "`libstdc++6`, `libgcc_s`, Mesa (`libEGL*`, `libGLES*`, `libgbm*`, `libdrm*`,",
+        "`dri/*`), ALSA (`libasound*`), and `libSDL2*` — reusing Gizlet OS `Runtime 1`",
+        "at run time via dynamic linking and Box64 native library wrapping.",
+        "Full license texts are also embedded inside `runtime.sqfs` under `/usr/share/doc/`.",
+        "",
+        "## Upstream compiled components",
+        "",
+        f"- **Box64 (`ptitSeb/box64`)** (`v{up['BOX64_VERSION']}`): MIT License",
+        f"  - Source: `{up['BOX64_URL']}`",
+        f"  - SHA-256: `{up['BOX64_SHA256']}`",
+        "- **Bundled x86_64 guest libraries** (`lib/box64-x86_64-linux-gnu/`, distributed verbatim from upstream Box64 `x64lib/` inside the pinned `box64` archive):",
+        "  - `libstdc++.so.6`, `libgcc_s.so.1` (GCC runtime, https://gcc.gnu.org/): GPL-3.0-or-later WITH GCC-exception-3.1",
+        "  - `libstdc++.so.5` (GCC 3.3 runtime, https://gcc.gnu.org/): GPL-2.0-or-later WITH GCC-exception-2.0",
+        "  - `libpng12.so.0` (1.2.54, https://www.libpng.org/): libpng License",
+        "  - `libcrypto.so.1.0.0`, `libssl.so.1.0.0` (OpenSSL 1.0.1, https://www.openssl.org/): OpenSSL / Original SSLeay License",
+        "  - `libcrypto.so.1.1`, `libssl.so.1.1` (OpenSSL 1.1.1n, https://www.openssl.org/): OpenSSL License",
+        "  - `libmbedcrypto.so.7` (`.3`), `libmbedtls.so.14` (`.12`), `libmbedx509.so.1` (`.0`) (Mbed TLS, https://www.trustedfirmware.org/projects/mbed-tls/): Apache-2.0",
+        "  - `libunwind.so.8` (https://www.nongnu.org/libunwind/): MIT License",
+        f"- **SDL2 ABI fixture** (`{up['SDL2_VERSION']}`): zlib License (used in Runtime 1 smoke fixture; wrapped from Runtime 1 `libSDL2-2.0.so.0` at run time)",
+        f"  - Source: `{up['SDL2_URL']}`",
+        f"  - SHA-256: `{up['SDL2_SHA256']}`",
+        "- **Gizlet packaging, relocatable prefix patch & Bazel rules**: MIT License (`https://github.com/gizlet/runtime-box64`)",
+        "",
+        "## Corresponding source",
+        "",
+        f"The corresponding source archive is attached to {release} as",
+        f"`{spec['id']}-{version}-source.tar`, containing the pinned upstream tarballs,",
+        "pinned Debian sysroot ABI source packages listed below, and this repository's",
+        "Bazel rules, patches, configuration, and build scripts.",
+        "",
+        "### Pinned Debian ABI packages (corresponding sources included in `-source.tar`)",
+        "",
+        "| Package | Version |",
+        "| --- | --- |",
+    ]
+    for p in abi_pkgs:
+        lines.append(f"| {p['name']} | {p['version']} |")
+
+    lines += [
+        "",
+        "### Runtime 1 ABI baseline packages (not bundled in `runtime.sqfs`)",
+        "",
+        "| Package | Version |",
+        "| --- | --- |",
+    ]
+    for p in rt1_lock["packages"]:
+        if p["name"] in ("libc6", "libasound2t64", "libdrm2", "libegl1", "libegl-mesa0", "libgbm1", "libgles2", "libstdc++6", "libwayland-client0", "zlib1g"):
+            lines.append(f"| {p['name']} | {p['version']} |")
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()
