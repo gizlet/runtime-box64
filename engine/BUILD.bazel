@@ -55,6 +55,7 @@ engine_build(
 
 engine_runtime_sqfs(
     name = "runtime",
+    debs = "@forky_x64_guest//:standalone_debs",
     notices = {
         "//:LICENSE": "runtime-box64",
     },

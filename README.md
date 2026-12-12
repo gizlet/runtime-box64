@@ -7,7 +7,7 @@ Built with **Bazel + `@gizlet_os`** as a Schema 3 `kind = "runtime"` package ali
 ## Contents of `runtime.sqfs`
 
 - `bin/box64` (plus compatibility symlinks `box64` and `usr/bin/box64`): ARM64 Box64 0.4.4 compiled with `-DARM64=1 -DARM_DYNAREC=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo -DNOGIT=1` and Gizlet relocatable prefix support.
-- `lib/box64-x86_64-linux-gnu/` (plus symlink `usr/lib/box64-x86_64-linux-gnu`): upstream Box64 x86_64 guest libraries (`libstdc++.so.6`, `libstdc++.so.5`, `libgcc_s.so.1`, `libpng12.so.0`, `libssl`, `libcrypto`, `libmbedtls`, `libunwind`). These are x86_64 guest libraries only — zero ARM64 Runtime 1 system libraries are bundled.
+- `lib/box64-x86_64-linux-gnu/` (plus symlink `usr/lib/box64-x86_64-linux-gnu`): x86_64 guest libraries — `libstdc++.so.6` and `libgcc_s.so.1` from pinned Debian `forky` `amd64` snapshot `20261208T000000Z` (with exact matching `gcc-16` corresponding source in `-source.tar`), plus permissive-licensed upstream Box64 `x64lib/` libraries (`libpng12.so.0`, OpenSSL, Mbed TLS, `libunwind.so.8`). These are x86_64 guest libraries only — zero ARM64 Runtime 1 system libraries are bundled.
 - `etc/box64.box64rc`: Gizlet RK3326 / Mali Panfrost default `[*]` profile prepended to upstream Box64's per-application profiles, automatically loaded relative to the mounted runtime prefix while respecting explicit `BOX64_*` environment overrides.
 - `usr/share/doc/`: embedded license notices.
 

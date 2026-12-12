@@ -44,8 +44,25 @@ for dep in $needed; do
     esac
 done
 
-# Stage upstream x86_64 guest libraries (preserving relative symlinks).
-cp -a /tmp/box64/x64lib/. /tmp/stage/lib/box64-x86_64-linux-gnu/
+# Stage permissive-licensed upstream x86_64 guest libraries (preserving relative
+# symlinks). GPL-licensed GCC runtime guest libraries (libstdc++.so.6 and
+# libgcc_s.so.1) are sourced from pinned Debian forky amd64 packages in
+# package_box64.sh so exact matching GCC corresponding source ships in -source.tar.
+for lib in \
+    libcrypto.so.1.0.0 \
+    libcrypto.so.1.1 \
+    libmbedcrypto.so.3 \
+    libmbedcrypto.so.7 \
+    libmbedtls.so.12 \
+    libmbedtls.so.14 \
+    libmbedx509.so.0 \
+    libmbedx509.so.1 \
+    libpng12.so.0 \
+    libssl.so.1.0.0 \
+    libssl.so.1.1 \
+    libunwind.so.8; do
+    cp -a "/tmp/box64/x64lib/$lib" /tmp/stage/lib/box64-x86_64-linux-gnu/
+done
 find /tmp/stage/lib/box64-x86_64-linux-gnu -type f -exec chmod 0755 {} +
 
 # Build default etc/box64.box64rc: Gizlet RK3326/Panfrost defaults + upstream per-app profiles.

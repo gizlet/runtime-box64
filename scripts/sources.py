@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collects pinned Box64, SDL2, Debian sysroot sources, and packaging files into dist/sources/."""
+"""Collects pinned Box64, SDL2, Debian guest & ABI sources, and packaging files into dist/sources/."""
 
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -28,6 +28,12 @@ DEBIAN_ABI_PKGS = (
     "libgles-dev",
     "libwayland-dev",
     "libudev-dev",
+)
+
+DEBIAN_X64_GUEST_PKGS = (
+    "gcc-16-base",
+    "libgcc-s1",
+    "libstdc++6",
 )
 
 
@@ -94,6 +100,7 @@ def collect_debian_sources(lock_path: Path, pkg_names: tuple[str, ...], dest_dir
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
     base = f"https://snapshot.debian.org/archive/debian/{lock['snapshot']}/"
     suite = f"{base}dists/{lock['suite']}/main/"
+    arch = lock["architecture"]
     wanted = {
         item["name"]: item["version"]
         for item in lock["packages"]
@@ -103,7 +110,7 @@ def collect_debian_sources(lock_path: Path, pkg_names: tuple[str, ...], dest_dir
     if missing_lock:
         raise ValueError(f"Packages missing from {lock_path}: {sorted(missing_lock)}")
 
-    binary_index = fields(lzma.decompress(read_bytes(suite + "binary-arm64/Packages.xz")).decode())
+    binary_index = fields(lzma.decompress(read_bytes(f"{suite}binary-{arch}/Packages.xz")).decode())
     source_versions: set[tuple[str, str]] = set()
     matched: set[str] = set()
     for entry in binary_index:
@@ -115,7 +122,7 @@ def collect_debian_sources(lock_path: Path, pkg_names: tuple[str, ...], dest_dir
         source, _, override = entry.get("Source", package).partition(" ")
         source_versions.add((source, override.strip("()") or version))
     if missing := set(wanted) - matched:
-        raise ValueError(f"Missing binary packages in pinned index: {sorted(missing)}")
+        raise ValueError(f"Missing binary packages in pinned index ({arch}): {sorted(missing)}")
 
     source_index = fields(lzma.decompress(read_bytes(suite + "source/Sources.xz")).decode())
     downloads: dict[str, str] = {}
@@ -175,12 +182,19 @@ def main() -> None:
         fetch_verified(up["BOX64_URL"], up["BOX64_SHA256"], upstream_dir / up["BOX64_ARCHIVE"], cache_dir)
         fetch_verified(up["SDL2_URL"], up["SDL2_SHA256"], upstream_dir / up["SDL2_ARCHIVE"], cache_dir)
 
-        resolved_debian = collect_debian_sources(
+        resolved_arm64 = collect_debian_sources(
             project / "debian/forky-build/packages.lock.json",
             DEBIAN_ABI_PKGS,
             debian_dir,
             cache_dir,
         )
+        resolved_amd64 = collect_debian_sources(
+            project / "debian/forky-x64-guest/packages.lock.json",
+            DEBIAN_X64_GUEST_PKGS,
+            debian_dir,
+            cache_dir,
+        )
+        resolved_debian = sorted(set(resolved_arm64) | set(resolved_amd64))
         (stage / "sources.list").write_text("\n".join(resolved_debian) + "\n", encoding="utf-8")
 
         shutil.copytree(

@@ -16,6 +16,10 @@ def _debian_impl(module_ctx):
         name = "forky_runtime1",
         lock = Label("//debian/runtime1:packages.lock.json"),
     )
+    debian_packages(
+        name = "forky_x64_guest",
+        lock = Label("//debian/forky-x64-guest:packages.lock.json"),
+    )
     return module_ctx.extension_metadata(reproducible = True)
 
 debian = module_extension(implementation = _debian_impl)

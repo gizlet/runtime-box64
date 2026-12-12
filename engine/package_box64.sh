@@ -7,6 +7,7 @@ set -eu
 out=$1
 root=/tmp/runtime-root
 stage=/tmp/payload
+x64_unpack=/tmp/x64-guest-unpack
 mkdir -p \
     "$root/bin" \
     "$root/usr/bin" \
@@ -14,8 +15,10 @@ mkdir -p \
     "$root/usr/lib" \
     "$root/etc" \
     "$root/usr/share/doc/box64" \
+    "$root/usr/share/doc/gcc-16-x86_64" \
     "$root/usr/share/doc/runtime-box64" \
-    "$stage"
+    "$stage" \
+    "$x64_unpack"
 
 tar -xzf /in/payload.tar.gz -C "$stage"
 
@@ -24,6 +27,28 @@ ln -s bin/box64 "$root/box64"
 ln -s ../../bin/box64 "$root/usr/bin/box64"
 
 cp -a "$stage/lib/box64-x86_64-linux-gnu/." "$root/lib/box64-x86_64-linux-gnu/"
+
+# Extract pinned Debian forky amd64 GCC runtime guest libraries (libstdc++.so.6
+# and libgcc_s.so.1) and their official copyright notice.
+for deb in /in/debs/*.deb; do
+    [ -f "$deb" ] || continue
+    dpkg-deb -x "$deb" "$x64_unpack"
+done
+
+x64_lib_src="$x64_unpack/usr/lib/x86_64-linux-gnu"
+[ -f "$x64_lib_src/libgcc_s.so.1" ] || { echo "ERROR: libgcc_s.so.1 missing from pinned amd64 debs" >&2; exit 1; }
+install -m 0755 "$x64_lib_src/libgcc_s.so.1" "$root/lib/box64-x86_64-linux-gnu/libgcc_s.so.1"
+
+stdcxx_real=$(ls "$x64_lib_src"/libstdc++.so.6.0.* 2>/dev/null | head -n 1 || true)
+[ -f "$stdcxx_real" ] || { echo "ERROR: libstdc++.so.6.0.* missing from pinned amd64 debs" >&2; exit 1; }
+stdcxx_base=${stdcxx_real##*/}
+install -m 0755 "$stdcxx_real" "$root/lib/box64-x86_64-linux-gnu/$stdcxx_base"
+ln -s "$stdcxx_base" "$root/lib/box64-x86_64-linux-gnu/libstdc++.so.6"
+
+gcc_copyright="$x64_unpack/usr/share/doc/gcc-16-base/copyright"
+[ -f "$gcc_copyright" ] || { echo "ERROR: gcc-16-base copyright missing from pinned amd64 debs" >&2; exit 1; }
+install -m 0644 "$gcc_copyright" "$root/usr/share/doc/gcc-16-x86_64/copyright"
+
 ln -s ../../lib/box64-x86_64-linux-gnu "$root/usr/lib/box64-x86_64-linux-gnu"
 
 install -m 0644 "$stage/etc/box64.box64rc" "$root/etc/box64.box64rc"
@@ -63,7 +88,7 @@ for f in "$root/lib/box64-x86_64-linux-gnu"/*; do
     [ -e "$f" ] || continue
     base=${f##*/}
     case "$base" in
-    libc.so*|ld-linux*|libEGL*|libGLES*|libGLX*|libOpenGL*|libGLdispatch*|libglvnd*|libgbm*|libdrm*|libgallium*|libglapi*|libLLVM*|libasound*|libSDL*)
+    libc.so*|ld-linux*|libstdc++.so.5|libEGL*|libGLES*|libGLX*|libOpenGL*|libGLdispatch*|libglvnd*|libgbm*|libdrm*|libgallium*|libglapi*|libLLVM*|libasound*|libSDL*)
         echo "ERROR: forbidden library inside lib/box64-x86_64-linux-gnu/: $base" >&2
         exit 1
         ;;

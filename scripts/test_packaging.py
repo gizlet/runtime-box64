@@ -72,6 +72,10 @@ class PackagingTests(unittest.TestCase):
             self.assertIn("2.32.10", text)
             self.assertIn("20261208T000000Z", text)
             self.assertIn("lib/box64-x86_64-linux-gnu/", text)
+            self.assertIn("libstdc++6", text)
+            self.assertIn("libgcc-s1", text)
+            self.assertIn("gcc-16-base", text)
+            self.assertIn("OpenSSL Toolkit", text)
             self.assertIn("io.gizlet.runtime-box64-0.4.4.0-dev.1-source.tar", text)
 
 

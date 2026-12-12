@@ -39,6 +39,7 @@ def main() -> None:
     spec = tomllib.loads((project / "gizlet.toml").read_text(encoding="utf-8"))
     up = parse_upstream(project / "engine/upstream.bzl")
     build_lock = json.loads((project / "debian/forky-build/packages.lock.json").read_text(encoding="utf-8"))
+    x64_guest_lock = json.loads((project / "debian/forky-x64-guest/packages.lock.json").read_text(encoding="utf-8"))
     rt1_lock = json.loads((project / "debian/runtime1/packages.lock.json").read_text(encoding="utf-8"))
 
     pkg = spec["packages"][0]
@@ -70,22 +71,24 @@ def main() -> None:
         "## Runtime 1 alignment & excluded ARM64 libraries",
         "",
         "`runtime.sqfs` ships the ARM64 `bin/box64` binary, compatibility symlinks,",
-        "default `etc/box64.box64rc` (tuned for RK3326 / Mali Panfrost), upstream x86_64",
-        "guest libraries under `lib/box64-x86_64-linux-gnu/`, and copyright notices.",
+        "default `etc/box64.box64rc` (tuned for RK3326 / Mali Panfrost), x86_64 guest",
+        "libraries under `lib/box64-x86_64-linux-gnu/`, and copyright notices.",
         "It excludes all ARM64 system libraries — `libc6`, `ld-linux-aarch64.so.1`,",
         "`libstdc++6`, `libgcc_s`, Mesa (`libEGL*`, `libGLES*`, `libgbm*`, `libdrm*`,",
         "`dri/*`), ALSA (`libasound*`), and `libSDL2*` — reusing Gizlet OS `Runtime 1`",
         "at run time via dynamic linking and Box64 native library wrapping.",
         "Full license texts are also embedded inside `runtime.sqfs` under `/usr/share/doc/`.",
         "",
-        "## Upstream compiled components",
+        "## Upstream & Debian components",
         "",
         f"- **Box64 (`ptitSeb/box64`)** (`v{up['BOX64_VERSION']}`): MIT License",
         f"  - Source: `{up['BOX64_URL']}`",
         f"  - SHA-256: `{up['BOX64_SHA256']}`",
-        "- **Bundled x86_64 guest libraries** (`lib/box64-x86_64-linux-gnu/`, distributed verbatim from upstream Box64 `x64lib/` inside the pinned `box64` archive):",
-        "  - `libstdc++.so.6`, `libgcc_s.so.1` (GCC runtime, https://gcc.gnu.org/): GPL-3.0-or-later WITH GCC-exception-3.1",
-        "  - `libstdc++.so.5` (GCC 3.3 runtime, https://gcc.gnu.org/): GPL-2.0-or-later WITH GCC-exception-2.0",
+        f"- **Bundled x86_64 GCC guest libraries** (`lib/box64-x86_64-linux-gnu/{{libstdc++.so.6,libgcc_s.so.1}}`):",
+        f"  - Sourced from pinned Debian `{x64_guest_lock['suite']}` `amd64` snapshot `{x64_guest_lock['snapshot']}` (`libstdc++6`, `libgcc-s1`, `gcc-16-base`)",
+        "  - License: GPL-3.0-or-later WITH GCC-exception-3.1 (full Debian copyright embedded at `/usr/share/doc/gcc-16-x86_64/copyright`)",
+        "  - Corresponding Debian `gcc-16` source package is shipped in `-source.tar`.",
+        "- **Permissive-licensed x86_64 guest libraries** (`lib/box64-x86_64-linux-gnu/`, from pinned upstream Box64 `x64lib/`):",
         "  - `libpng12.so.0` (1.2.54, https://www.libpng.org/): libpng License",
         "  - `libcrypto.so.1.0.0`, `libssl.so.1.0.0` (OpenSSL 1.0.1, https://www.openssl.org/): OpenSSL / Original SSLeay License",
         "  - `libcrypto.so.1.1`, `libssl.so.1.1` (OpenSSL 1.1.1n, https://www.openssl.org/): OpenSSL License",
@@ -96,14 +99,31 @@ def main() -> None:
         f"  - SHA-256: `{up['SDL2_SHA256']}`",
         "- **Gizlet packaging, relocatable prefix patch & Bazel rules**: MIT License (`https://github.com/gizlet/runtime-box64`)",
         "",
+        "### Third-party acknowledgments",
+        "",
+        "This product includes software developed by the OpenSSL Project for use in",
+        "the OpenSSL Toolkit (https://www.openssl.org/). This product includes",
+        "cryptographic software written by Eric Young (eay@cryptsoft.com).",
+        "",
         "## Corresponding source",
         "",
         f"The corresponding source archive is attached to {release} as",
         f"`{spec['id']}-{version}-source.tar`, containing the pinned upstream tarballs,",
-        "pinned Debian sysroot ABI source packages listed below, and this repository's",
-        "Bazel rules, patches, configuration, and build scripts.",
+        "pinned Debian x86_64 guest GCC source (`gcc-16`) and ARM64 sysroot ABI source",
+        "packages listed below, and this repository's Bazel rules, patches,",
+        "configuration, and build scripts.",
         "",
-        "### Pinned Debian ABI packages (corresponding sources included in `-source.tar`)",
+        "### Pinned Debian x86_64 guest packages (corresponding sources included in `-source.tar`)",
+        "",
+        "| Package | Architecture | Version |",
+        "| --- | --- | --- |",
+    ]
+    for p in x64_guest_lock["packages"]:
+        lines.append(f"| {p['name']} | {x64_guest_lock['architecture']} | {p['version']} |")
+
+    lines += [
+        "",
+        "### Pinned Debian ARM64 ABI packages (corresponding sources included in `-source.tar`)",
         "",
         "| Package | Version |",
         "| --- | --- |",

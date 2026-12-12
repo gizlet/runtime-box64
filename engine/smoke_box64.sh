@@ -55,9 +55,14 @@ for req in \
     usr/lib/box64-x86_64-linux-gnu/libstdc++.so.6 \
     etc/box64.box64rc \
     usr/share/doc/box64/copyright \
+    usr/share/doc/gcc-16-x86_64/copyright \
     usr/share/doc/runtime-box64/copyright; do
     [ -e "$rootfs/$req" ] || { echo "FAIL: missing $req in runtime.sqfs" >&2; exit 1; }
 done
+[ ! -e "$rootfs/lib/box64-x86_64-linux-gnu/libstdc++.so.5" ] || {
+    echo "FAIL: unpinned prebuilt libstdc++.so.5 must not be shipped" >&2
+    exit 1
+}
 
 aarch64_elfs=$(find "$rootfs" -type f -exec sh -c '
     for p do

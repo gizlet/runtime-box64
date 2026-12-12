@@ -20,4 +20,4 @@ upstream = use_extension("//engine:upstream.bzl", "upstream")
 use_repo(upstream, "upstream")
 
 debian = use_extension("//engine:debian.bzl", "debian")
-use_repo(debian, "bookworm", "forky_build", "forky_runtime1")
+use_repo(debian, "bookworm", "forky_build", "forky_runtime1", "forky_x64_guest")
