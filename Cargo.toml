@@ -1,0 +1,19 @@
+[package]
+name = "gizlet-box64-launch"
+version = "0.4.4"
+edition = "2024"
+license = "MIT"
+description = "Gizlet OS Schema 3 runner for the shared Box64 0.4.4 ARM64 runtime"
+
+[[bin]]
+name = "launch"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

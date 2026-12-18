@@ -20,7 +20,8 @@ target=aarch64-unknown-linux-gnu
 
 case ${1:-} in
     build)
-        bazel build --jobs="$bazel_jobs" //engine:box64
+        # shellcheck disable=SC2086
+        bazel build --jobs="$bazel_jobs" ${BAZEL_FLAGS:-} //engine:launch //engine:box64
         ;;
     test)
         sh -n engine/build_box64.sh engine/package_box64.sh engine/smoke_box64.sh \
@@ -28,20 +29,24 @@ case ${1:-} in
             scripts/dev.sh scripts/ci.sh
         "$python" -m py_compile scripts/manifest.py scripts/pack.py scripts/notice.py scripts/sources.py scripts/test_packaging.py
         "$python" scripts/test_packaging.py
-        bazel test --jobs="$bazel_jobs" --test_output=errors //engine:box64_smoke_test
-        bazel build --jobs="$bazel_jobs" //engine:runtime
+        # shellcheck disable=SC2086
+        bazel test --jobs="$bazel_jobs" ${BAZEL_FLAGS:-} --test_output=errors //engine:launch_unit_test //engine:box64_smoke_test
+        # shellcheck disable=SC2086
+        bazel build --jobs="$bazel_jobs" ${BAZEL_FLAGS:-} //engine:launch //engine:runtime
         ;;
     package)
         if [ "$#" -gt 2 ] || [ "${2:-$target}" != "$target" ]; then
             echo "This project packages $target." >&2
             exit 2
         fi
-        bazel build --jobs="$bazel_jobs" //engine:runtime
+        # shellcheck disable=SC2086
+        bazel build --jobs="$bazel_jobs" ${BAZEL_FLAGS:-} //engine:launch //engine:runtime
         mkdir -p "$dist"
         rm -f "$dist"/io.gizlet.runtime-box64-*-"$target"-lite.gzl
         staging=$(mktemp -d)
         trap 'rm -rf "$staging"' EXIT
-        mkdir -p "$staging/licenses"
+        mkdir -p "$staging/bin" "$staging/licenses"
+        install -m 0755 bazel-bin/engine/launch "$staging/bin/launch"
         install -m 0644 bazel-bin/engine/runtime.sqfs "$staging/runtime.sqfs"
         install -m 0644 LICENSE "$staging/LICENSE"
         install -m 0644 LICENSE "$staging/licenses/runtime-box64-MIT.txt"
@@ -70,6 +75,10 @@ case ${1:-} in
             echo "Packaged runtime.sqfs differs from bazel-bin/engine/runtime.sqfs" >&2
             exit 1
         }
+        cmp -s "$work/pkg/bin/launch" "$project/bazel-bin/engine/launch" || {
+            echo "Packaged bin/launch differs from bazel-bin/engine/launch" >&2
+            exit 1
+        }
         "$python" - "$work/pkg/manifest.json" "$project/gizlet.toml" "$work/pkg" <<'PY'
 import json, sys, tomllib
 from pathlib import Path
@@ -85,9 +94,10 @@ assert m["version"] == t["version"], m
 assert m["runtime"] == t.get("runtime", 1) == 1, m
 assert m["target"] == pkg["target"], m
 assert m["tier"] == pkg["tier"], m
+assert m["entry"] == pkg["entry"] == "bin/launch", m
 assert m["rootfs"] == pkg["rootfs"] == "runtime.sqfs", m
 assert m["mount_names"] == pkg["mount_names"] == ["box64.squashfs"], m
-assert "entry" not in m, m
+assert "runtimes" not in m, m
 required_licenses = (
     "LICENSE",
     "NOTICE.md",
@@ -104,14 +114,16 @@ for rel in required_licenses:
     p = pkg_root / rel
     assert p.is_file() and p.stat().st_size > 0, f"missing or empty {rel} in .gzl"
 PY
-        bazel test --jobs="$bazel_jobs" --test_output=errors //engine:box64_smoke_test
+        # shellcheck disable=SC2086
+        bazel test --jobs="$bazel_jobs" ${BAZEL_FLAGS:-} --test_output=errors //engine:box64_smoke_test
         echo "Smoke verification passed for $gzl"
         ;;
     sources)
         "$python" scripts/sources.py
         ;;
     run)
-        echo "io.gizlet.runtime-box64 is a shared engine/compat runtime (mount_names = [\"box64.squashfs\"]); invoke via Gizlet OS Runtime 1 or runtime-pm." >&2
+        echo "Usage: bin/launch run --dir=<dir> --entry=<relpath> --save=<save_dir> [-- [--gptk=<relpath.gptk>] [--weston] <app_args...>]" >&2
+        echo "On Gizlet OS, reference runner = \"github.com/gizlet/runtime-box64\" directly in gizlet.toml (or mount via mount_names from io.gizlet.runtime-pm)." >&2
         exit 2
         ;;
     *)
