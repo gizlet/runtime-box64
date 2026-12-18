@@ -359,6 +359,11 @@ fn run_supervised(gptk_spec: &LaunchSpec, engine_spec: &LaunchSpec) -> u8 {
 
     let _guard = SignalGuard::install();
 
+    // Spawn gptokeyb2 before engine/westonwrap.sh intentionally: gptokeyb2 only
+    // initializes SDL_INIT_GAMECONTROLLER | SDL_INIT_TIMER (never Wayland/X11)
+    // and injects events via the inherited launcher-provided GIZLET_UINPUT_SOCK
+    // AF_UNIX broker into kernel uinput (read by Weston's libinput), so it does
+    // not need WAYLAND_DISPLAY or DISPLAY.
     let mut gptk_child = match command_from_spec(gptk_spec).spawn() {
         Ok(child) => child,
         Err(err) => {
